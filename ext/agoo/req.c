@@ -12,7 +12,10 @@
 
 agooReq
 agoo_req_create(size_t mlen) {
-    size_t	size = mlen + sizeof(struct _agooReq) - 7;
+    // Never smaller than the struct itself: callers memset() sizeof(struct
+    // _agooReq) and write msg[mlen], so a frame shorter than 7 bytes (an empty
+    // masked WebSocket frame is 6) must not shrink the allocation.
+    size_t	size = sizeof(struct _agooReq) + mlen;
     agooReq	req = (agooReq)AGOO_MALLOC(size);
 
     if (NULL != req) {
