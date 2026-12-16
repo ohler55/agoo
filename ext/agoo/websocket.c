@@ -1,5 +1,6 @@
 // Copyright (c) 2018, Peter Ohler, All rights reserved.
 
+#include <limits.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -123,6 +124,8 @@ agoo_ws_decode(char *buf, size_t mlen) {
     return plen;
 }
 
+#define AGOO_WS_MAX_LEN	((uint64_t)LONG_MAX - 16)
+
 // if -1 then err, 0 not ready yet, positive is completed length
 long
 agoo_ws_calc_len(agooCon c, uint8_t *buf, size_t cnt) {
@@ -160,7 +163,15 @@ agoo_ws_calc_len(agooCon c, uint8_t *buf, size_t cnt) {
 	plen = (plen << 8) | *b++;
 	plen = (plen << 8) | *b++;
     }
-    return (long)(b - buf) + (is_masked ? 4 : 0) + plen;
+    // RFC 6455 5.2: the most significant bit of a 64-bit length must be
+    // 0. Also make sure the total length fits in a long so it can not wrap
+    // around to a small positive value.
+    if (AGOO_WS_MAX_LEN < plen) {
+	agoo_log_cat(&agoo_error_cat, "WebSocket frame length %llu too large on connection %llu.",
+		     (unsigned long long)plen, (unsigned long long)c->id);
+	return -1;
+    }
+    return (long)(b - buf) + (is_masked ? 4 : 0) + (long)plen;
 }
 
 // Return true on error otherwise false.
