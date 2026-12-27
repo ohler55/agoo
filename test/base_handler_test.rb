@@ -217,6 +217,19 @@ class BaseHandlerTest < Minitest::Test
     assert_equal('goodbye', res.body)
   end
 
+  def test_content_length_too_large
+    # The first wraps the message length to 5, the second is negative.
+    %w(POST PUT DELETE).each { |method|
+      ["18446744073709551498", "-80", "4294967296"].each { |len|
+	Socket.tcp('localhost', 6470) { |s|
+	  s.write("#{method} /makeme HTTP/1.1\r\nHost: localhost:6470\r\nContent-Length: #{len}\r\n\r\n12345678")
+	  assert(IO.select([s], nil, nil, 5), "no reply to #{method} with Content-Length #{len}")
+	  assert_match(/\AHTTP\/1.1 413 /, s.readpartial(1024))
+	}
+      }
+    }
+  end
+
   def test_wild_one
     uri = URI('http://localhost:6470/wild/abc/one')
     req = Net::HTTP::Get.new(uri)

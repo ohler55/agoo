@@ -1,6 +1,7 @@
 // Copyright (c) 2018, Peter Ohler, All rights reserved.
 
 #include <ctype.h>
+#include <limits.h>
 #include <netdb.h>
 #include <stdio.h>
 #include <string.h>
@@ -280,6 +281,13 @@ push_error(agooUpgraded up, const char *msg, int mlen) {
     }
 }
 
+// The body length is kept as an unsigned int and the whole message length as a
+// long. strtoul() also gives a huge value for a negative or out of range number.
+static bool
+content_too_large(size_t clen, size_t hlen) {
+    return UINT_MAX < clen || LONG_MAX - hlen < clen;
+}
+
 static HeadReturn
 con_header_read(agooCon c, size_t *mlenp) {
     char		*hend = strstr(c->buf, "\r\n\r\n");
@@ -340,6 +348,9 @@ con_header_read(agooCon c, size_t *mlenp) {
 	if (vend != v + vlen) {
 	    return bad_request(c, 411, __LINE__);
 	}
+	if (content_too_large(clen, hend - c->buf + 4)) {
+	    return bad_request(c, 413, __LINE__);
+	}
 	break;
     case 'D':
 	if (6 != b - c->buf || 0 != strncmp("DELETE", c->buf, 6)) {
@@ -350,6 +361,9 @@ con_header_read(agooCon c, size_t *mlenp) {
 	    clen = (size_t)strtoul(v, &vend, 10);
 	    if (vend != v + vlen) {
 		return bad_request(c, 411, __LINE__);
+	    }
+	    if (content_too_large(clen, hend - c->buf + 4)) {
+		return bad_request(c, 413, __LINE__);
 	    }
 	}
 	break;
